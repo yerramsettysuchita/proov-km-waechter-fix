@@ -1,54 +1,47 @@
-# config_loader.py
-# Liest settings.cfg. Selbst geschrieben, weil uns ConfigParser 2013 "zu kompliziert" war.
-# (Reads settings.cfg. Hand-rolled, because ConfigParser felt "too complicated" in 2013.)
+"""Reads settings.cfg: one `key = value` per line, `#` starts a comment."""
 
-SETTINGS_FILE = "settings.cfg"
+from pathlib import Path
 
-KNOWN_KEYS = [
+# Found next to this file, so the nightly job works from any working directory.
+SETTINGS_FILE = Path(__file__).with_name("settings.cfg")
+
+KNOWN_KEYS = frozenset({
     "service_interval_km",
     "warn_at_percent",
     "report_title",
     "history_file",
     "log_file",
     "mileage_unit",
-]
+})
 
 
-def load_settings(path=None):
-    if path == None:
-        path = SETTINGS_FILE
+def load_settings(path: str | Path = SETTINGS_FILE) -> dict[str, str]:
+    """Parse the settings file into a dict of strings.
+
+    Raises ValueError on a line without "=" or on an unknown key, so a typo in the
+    maintenance rules is reported instead of silently ignored.
+    """
     settings = {}
-    f = open(path)
-    for line in f.readlines():
-        line = line.strip()
-        if line == "":
+    text = Path(path).read_text(encoding="utf-8")
+    for lineno, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
             continue
-        if line.startswith("#"):
-            continue
-        if "=" not in line:
-            continue                    # kaputte Zeile? Einfach weiter. (Broken line? Just carry on.)
-        parts = line.split("=")
-        key = parts[0].strip()
-        value = parts[1].strip()
-        # Unbekannte Schluessel werden stillschweigend ignoriert. Ein Tippfehler im cfg
-        # faellt also NIE auf. (Unknown keys are silently dropped, so a typo never surfaces.)
-        if key in KNOWN_KEYS:
-            settings[key] = value       # everything stays a string, the callers deal with it
-    f.close()
+        key, sep, value = line.partition("=")   # split on the FIRST "=" only
+        key = key.strip()
+        if not sep:
+            raise ValueError(f"{path}:{lineno}: expected 'key = value', got {raw!r}")
+        if key not in KNOWN_KEYS:
+            raise ValueError(f"{path}:{lineno}: unknown setting {key!r}")
+        settings[key] = value.strip()
     return settings
 
 
-def get_int(settings, key, fallback):
-    if key in settings:
-        try:
-            return int(settings[key])
-        except ValueError:
-            return fallback
-    return fallback
+def get_int(settings: dict[str, str], key: str, fallback: int) -> int:
+    """Return a setting as an int, or the fallback if the setting is absent.
 
-
-def get_setting(settings, key, fallback=""):
-    # Duplikat von dict.get -- war schon 2013 ueberfluessig. (A duplicate of dict.get.)
-    if key in settings:
-        return settings[key]
-    return fallback
+    Raises ValueError if the setting is present but is not a whole number.
+    """
+    if key not in settings:
+        return fallback
+    return int(settings[key])

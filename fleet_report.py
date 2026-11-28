@@ -1,40 +1,50 @@
-# fleet_report.py
-# Prints the nightly fleet-health summary for Vossberg Mobility.
-# Written in 2014. Runs every morning. Never cleaned up.
+"""Prints the nightly fleet-health summary for Vossberg Mobility."""
 
-from km_wachter import wear_percent, needs_service, SERVICE_INTERVAL_KM
-from config_loader import load_settings, get_setting
-from log_util import log, flush_log
-import fleet_utils
+import json
+import sys
+from collections.abc import Sequence
+from statistics import fmean
+from typing import Any
 
-
-def car_wear(car):
-    last = car["last_service_km"]                 # crashes if a car has no reading
-    return wear_percent(car["odometer"] - last, SERVICE_INTERVAL_KM)
-
-
-def fleet_summary(fleet):
-    total = 0
-    due = 0
-    for car in fleet:
-        total = total + car_wear(car)
-        if needs_service(car) == True:
-            due = due + 1
-    average = total // len(fleet)                 # whole-number division loses the average
-    return {"count": len(fleet), "due": due, "average_wear": average}
+from config_loader import load_settings
+from fleet_utils import format_number, km_to_miles
+from km_wachter import Car, car_wear, needs_service
+from log_util import flush_log, log
 
 
-def print_report(fleet):
+def fleet_summary(fleet: Sequence[Car]) -> dict[str, Any]:
+    """Count the cars and the cars due for service, and average their wear.
+
+    Cars with no last-service reading are listed under "unknown" and left out of the
+    average, because their wear cannot be computed.
+    """
+    wears = [car_wear(car) for car in fleet]
+    known = [w for w in wears if w is not None]
+    return {
+        "count": len(fleet),
+        "due": sum(1 for car in fleet if needs_service(car)),
+        "average_wear": fmean(known) if known else 0.0,
+        "unknown": [car["id"] for car, w in zip(fleet, wears) if w is None],
+    }
+
+
+def print_report(fleet: Sequence[Car]) -> None:
+    """Print the nightly report and append its title line to the log file."""
     settings = load_settings()
-    log(get_setting(settings, "report_title", "Nightly fleet report"))
+    log(settings.get("report_title", "Nightly fleet report"))
     s = fleet_summary(fleet)
-    print("Fleet: %d cars" % s["count"])
-    print("Due for service: %d" % s["due"])
-    print("Average wear: %d%%" % s["average_wear"])
-    total_km = 0
-    for car in fleet:
-        total_km = total_km + car["odometer"]
-    # Die Partnerwerkstatt in England will die Distanz in Meilen (seit 2015).
-    # (The partner garage in England wants the distance in miles, since 2015.)
-    print("Fleet distance: %s miles" % fleet_utils.format_number(fleet_utils.km_to_miles(total_km)))
-    flush_log(get_setting(settings, "log_file", "km_wachter.log"))
+    print(f"Fleet: {s['count']} cars")
+    print(f"Due for service: {s['due']}")
+    print(f"Average wear: {s['average_wear']:.1f}%")
+    if s["unknown"]:
+        print(f"No last-service reading (check the data): {', '.join(s['unknown'])}")
+    total_km = sum(car["odometer"] for car in fleet)
+    # The partner garage in England wants the distance in miles (since 2015).
+    print(f"Fleet distance: {format_number(km_to_miles(total_km))} miles")
+    flush_log(settings.get("log_file", "km_wachter.log"))
+
+
+if __name__ == "__main__":
+    path = sys.argv[1] if len(sys.argv) > 1 else "fleet_sample.json"
+    with open(path, encoding="utf-8") as f:
+        print_report(json.load(f))
