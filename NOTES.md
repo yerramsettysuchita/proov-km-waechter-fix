@@ -14,6 +14,6 @@ Instead of running thousands of scenarios, the test specifically targets the exa
 
 ## What the data actually said
 
-[NEE OKKA LINE]
+Both groups have nearly identical odometer readings and vehicle ages, whereas km since service differs noticeably between them.
 
 Since the scoring formula was built and checked on the exact same 120 cars, ranking each car by percentile across the three columns and combining them with weights, rather than being validated on unseen data, with only 26 breakdowns, and even the top-flagged car didn't fail, I would use this score strictly as a directional triage signal for preventive inspections rather than a guaranteed failure predictor.
