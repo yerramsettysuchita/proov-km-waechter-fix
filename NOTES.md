@@ -17,3 +17,7 @@ Instead of running thousands of scenarios, the test specifically targets the exa
 Both groups have nearly identical odometer readings and vehicle ages, whereas km since service differs noticeably between them.
 
 Since the scoring formula was built and checked on the exact same 120 cars, ranking each car by percentile across the three columns and combining them with weights, rather than being validated on unseen data, with only 26 breakdowns, and even the top-flagged car didn't fail, I would use this score strictly as a directional triage signal for preventive inspections rather than a guaranteed failure predictor.
+
+## Summary
+
+I fixed a service warning bug where integer floor division made VOS-4471 show 0% instead of 99.3%, causing the 80% alert to fire at 15,000 km since the last service instead of 12,000 km. That cost every car in the 6,000-vehicle fleet its 3,000 km early warning window on each service cycle. To prove the boundary held without shifting, I added an 11,999 vs. 12,000 km edge-case test and verified all 18 tests and 11 of 11 validation checks locally. Working with Claude Code, I learned to verify AI-generated wording against the actual numbers, after a "climbs" phrasing turned out not to match the data on a closer review.
